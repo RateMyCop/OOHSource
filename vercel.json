@@ -8,6 +8,7 @@
     { "path": "/api/cron/claim-outreach", "schedule": "0 12 * * 1" },
     { "path": "/api/cron/behavioral-upsell", "schedule": "0 15 * * 4" },
     { "path": "/api/cron/refresh-bot-ips", "schedule": "0 4 * * *" },
-    { "path": "/api/cron/escalate-unverified", "schedule": "*/15 * * * *" }
+    { "path": "/api/cron/escalate-unverified", "schedule": "*/15 * * * *" },
+    { "path": "/api/cron/auto-reject-spam", "schedule": "0 13 * * *" }
   ]
 }

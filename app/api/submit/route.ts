@@ -10,6 +10,7 @@ import {
   sendVerificationEmail,
   sendSubmissionAdminAlert,
 } from "@/lib/email";
+import { isObviousSpam } from "@/lib/spam";
 
 export const dynamic = "force-dynamic";
 
@@ -120,6 +121,20 @@ export async function POST(req: Request) {
   if (facebook) fields.Facebook = facebook;
   if (instagram) fields.Instagram = instagram;
   if (youtube) fields.YouTube = youtube;
+
+  // Obvious-spam gate: throwaway/disposable emails and web-dev demo/template
+  // hosts never enter the review queue, never trigger an admin alert, and never
+  // get a confirmation email. Filed as "Rejected" for audit; the submitter sees
+  // a normal success so a bot gets no signal. Heuristics are deliberately
+  // conservative (see lib/spam.ts) — real companies are never caught here.
+  if (isObviousSpam({ email, website }).spam) {
+    try {
+      await createAirtableRecord({ ...fields, Status: "Rejected" });
+    } catch (spamErr) {
+      console.error("[oohsource] spam-file failed:", spamErr);
+    }
+    return NextResponse.json({ ok: true });
+  }
 
   try {
     // Email double opt-in: when sending is configured, create the record as

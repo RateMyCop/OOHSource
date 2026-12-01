@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { airtableConfigured, createAirtableRecord } from "@/lib/airtable";
+import { sendReportAdminAlert } from "@/lib/email";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +45,19 @@ export async function POST(req: Request) {
 
   try {
     await createAirtableRecord(fields, REPORTS_TABLE);
+    // Heads-up email so reports reach the team instead of sitting unseen in
+    // Airtable (best-effort: never fail the report if the alert can't send).
+    try {
+      await sendReportAdminAlert({
+        vendor: String(fields.Vendor || ""),
+        slug: String(fields["Vendor Slug"] || ""),
+        issueType: String(fields["Issue Type"] || ""),
+        details,
+        reporter: String(fields["Reporter Email"] || ""),
+      });
+    } catch (alertErr) {
+      console.error("[oohsource] report alert failed:", alertErr);
+    }
     return NextResponse.json({ ok: true });
   } catch (e) {
     console.error("[oohsource] report failed:", e);

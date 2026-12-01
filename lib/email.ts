@@ -329,6 +329,34 @@ export async function sendSubmissionAdminAlert(
   await sendEmail(ADMIN_NOTIFY, `New submission (unconfirmed): ${company}`, html);
 }
 
+// Internal heads-up when someone submits an issue report / suggested edit from a
+// listing page, so reports reach the team instead of sitting unseen in Airtable.
+export async function sendReportAdminAlert(opts: {
+  vendor: string;
+  slug: string;
+  issueType: string;
+  details: string;
+  reporter: string;
+}): Promise<void> {
+  const safeVendor = escapeHtml(opts.vendor || "(no company given)");
+  const slug = (opts.slug || "").trim();
+  const safeType = escapeHtml(opts.issueType || "Other");
+  const safeReporter = escapeHtml(opts.reporter || "(none given)");
+  const safeDetails = escapeHtml(opts.details || "").replace(/\n/g, "<br />");
+  const listingUrl = slug ? `${SITE_URL}/directory/${escapeHtml(slug)}` : SITE_URL;
+  const html = wrap(`
+    <p style="font-size:16px;line-height:1.55;">New listing report / suggested edit.</p>
+    <p style="font-size:16px;line-height:1.55;">Company: <strong>${safeVendor}</strong>${
+    slug ? `<br /><a href="${listingUrl}">${listingUrl}</a>` : ""
+  }<br />Issue type: ${safeType}<br />Reporter: ${safeReporter}</p>
+    <p style="font-size:15px;line-height:1.6;padding-left:14px;border-left:3px solid #ddd;color:#333;">${safeDetails}</p>`);
+  await sendEmail(
+    ADMIN_NOTIFY,
+    `New report: ${opts.vendor || "listing"} (${opts.issueType || "issue"})`,
+    html
+  );
+}
+
 export async function sendLoginCode(to: string, code: string): Promise<void> {
   const html = wrap(`
     <p style="font-size: 16px; line-height: 1.55;">Your OOHsource sign-in code:</p>

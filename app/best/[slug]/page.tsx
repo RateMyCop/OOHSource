@@ -139,10 +139,10 @@ export default async function BestListPage({
       </ol>
 
       <div className="list-method">
-        <strong>How this ranking works.</strong> Companies are ordered by a
+        <strong>How this ranking works.</strong> Featured companies appear at the
+        top, labeled <em>Featured</em>. All other companies are ordered by a
         transparent blend of verified Google and Yelp ratings (weighted by review
-        volume) plus market coverage — not by who pays. Featured listings are
-        labeled but are not given an unearned rank. Data is refreshed regularly;
+        volume) plus market coverage. Data is refreshed regularly;
         see each company&rsquo;s profile for current details.{" "}
         <strong>Ranked here?</strong> Open your profile and click{" "}
         <em>&ldquo;Get your award badge&rdquo;</em> to embed an official

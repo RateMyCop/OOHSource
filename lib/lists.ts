@@ -95,8 +95,16 @@ export function vendorScore(v: Vendor): number {
 }
 
 export function rankVendors(vendors: Vendor[], limit: number): Vendor[] {
+  // Featured companies are pinned to the top (labeled as Featured on the page),
+  // then everyone else by the transparent score. Paid top placement, disclosed.
+  const featRank = (v: Vendor) => (v.tier === "Featured" ? 1 : 0);
   return [...vendors]
-    .sort((a, b) => vendorScore(b) - vendorScore(a) || a.name.localeCompare(b.name))
+    .sort(
+      (a, b) =>
+        featRank(b) - featRank(a) ||
+        vendorScore(b) - vendorScore(a) ||
+        a.name.localeCompare(b.name)
+    )
     .slice(0, limit);
 }
 

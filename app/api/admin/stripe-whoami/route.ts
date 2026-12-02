@@ -1,23 +1,32 @@
 import { NextResponse } from "next/server";
-import { stripe } from "@/lib/stripe";
 
 export const dynamic = "force-dynamic";
 
-// Identify which Stripe account the OOHsource server's live key belongs to —
-// so we can tell which account/login holds the Featured payments without
-// guessing. Reads the account via the server's own key (nothing secret is
-// returned). Auth: x-admin-key.
+// Identify which Stripe account the OOHsource server's live key belongs to — so
+// we can find which account/login holds the Featured payments without guessing.
+// Calls GET /v1/account with the server's own key (nothing secret is returned,
+// only the account's id/email/name). Auth: x-admin-key.
 export async function GET(req: Request) {
   const key = (req.headers.get("x-admin-key") || "").trim();
   if (!process.env.ADMIN_KEY || key !== process.env.ADMIN_KEY.trim()) {
     return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
   }
-  if (!stripe) {
+  const sk = process.env.STRIPE_SECRET_KEY || "";
+  if (!sk) {
     return NextResponse.json({ ok: false, error: "stripe not configured" }, { status: 503 });
   }
   try {
-    // No id => the account the API key belongs to (GET /v1/account).
-    const acct = (await stripe.accounts.retrieve()) as {
+    const res = await fetch("https://api.stripe.com/v1/account", {
+      headers: { Authorization: `Bearer ${sk}` },
+      cache: "no-store",
+    });
+    if (!res.ok) {
+      return NextResponse.json(
+        { ok: false, error: `Stripe ${res.status}: ${(await res.text()).slice(0, 200)}` },
+        { status: 502 }
+      );
+    }
+    const a = (await res.json()) as {
       id?: string;
       email?: string | null;
       business_profile?: { name?: string | null; support_email?: string | null } | null;
@@ -26,17 +35,14 @@ export async function GET(req: Request) {
     };
     return NextResponse.json({
       ok: true,
-      id: acct.id,
-      email: acct.email ?? null,
-      support_email: acct.business_profile?.support_email ?? null,
-      business_name: acct.business_profile?.name ?? null,
-      display_name: acct.settings?.dashboard?.display_name ?? null,
-      country: acct.country ?? null,
+      id: a.id ?? null,
+      email: a.email ?? null,
+      support_email: a.business_profile?.support_email ?? null,
+      business_name: a.business_profile?.name ?? null,
+      display_name: a.settings?.dashboard?.display_name ?? null,
+      country: a.country ?? null,
     });
   } catch (e) {
-    return NextResponse.json(
-      { ok: false, error: String(e).slice(0, 300) },
-      { status: 500 }
-    );
+    return NextResponse.json({ ok: false, error: String(e).slice(0, 300) }, { status: 500 });
   }
 }

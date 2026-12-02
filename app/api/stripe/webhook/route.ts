@@ -3,6 +3,7 @@ import type Stripe from "stripe";
 import { stripe } from "@/lib/stripe";
 import { fetchVendorIdMap, updateAirtableRecords } from "@/lib/airtable";
 import { activateBoost, deactivateBoost, describePageKey } from "@/lib/boosts";
+import { sendPaymentAdminAlert } from "@/lib/email";
 
 export const dynamic = "force-dynamic";
 
@@ -60,6 +61,23 @@ export async function POST(req: Request) {
         }
       } else if (slug) {
         await setTier(slug, "Featured", true);
+      }
+      // Heads-up email on the sale (best-effort; never fail the webhook).
+      if (slug) {
+        try {
+          const isBoost = s.metadata?.kind === "boost";
+          await sendPaymentAdminAlert({
+            slug,
+            kind: isBoost
+              ? `Boost${pageKey ? ` — ${describePageKey(pageKey) || pageKey}` : ""}`
+              : "Featured",
+            amountCents: s.amount_total,
+            currency: s.currency,
+            email: s.customer_details?.email || s.customer_email || null,
+          });
+        } catch (e) {
+          console.error("[oohsource] payment alert failed:", e);
+        }
       }
     } else if (event.type === "invoice.payment_succeeded") {
       // Renewal: re-extend an active boost's window so it never lapses while paid.

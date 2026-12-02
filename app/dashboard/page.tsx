@@ -138,6 +138,7 @@ export default async function DashboardPage({
             phone={vendor.phone || ""}
             address={vendor.address || ""}
             location={vendor.location || ""}
+            coverage={vendor.coverage || ""}
             category={vendor.categorySlug || ""}
             subcategory={vendor.subcategory || ""}
             description={vendor.description || ""}

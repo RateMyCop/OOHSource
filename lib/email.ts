@@ -357,6 +357,36 @@ export async function sendReportAdminAlert(opts: {
   );
 }
 
+// Internal heads-up when a listing pays (Featured or Boost), fired from the
+// Stripe webhook on checkout.session.completed — so a sale actually lands in the
+// inbox instead of only flipping a tier in Airtable.
+export async function sendPaymentAdminAlert(opts: {
+  slug: string;
+  kind: string;
+  amountCents?: number | null;
+  currency?: string | null;
+  email?: string | null;
+}): Promise<void> {
+  const amt =
+    typeof opts.amountCents === "number"
+      ? `$${(opts.amountCents / 100).toFixed(2)} ${(opts.currency || "usd").toUpperCase()}`
+      : "(amount n/a)";
+  const safeSlug = escapeHtml(opts.slug || "");
+  const safeKind = escapeHtml(opts.kind || "purchase");
+  const safeEmail = escapeHtml(opts.email || "(unknown)");
+  const url = opts.slug ? `${SITE_URL}/directory/${safeSlug}` : SITE_URL;
+  const html = wrap(`
+    <p style="font-size:16px;line-height:1.55;">New OOHsource payment &mdash; <strong>${safeKind}</strong>.</p>
+    <p style="font-size:16px;line-height:1.55;">Listing: <strong>${safeSlug}</strong>${
+    opts.slug ? `<br /><a href="${url}">${url}</a>` : ""
+  }<br />Amount: <strong>${amt}</strong><br />Buyer: ${safeEmail}</p>`);
+  await sendEmail(
+    ADMIN_NOTIFY,
+    `New payment: ${opts.slug || "listing"} — ${opts.kind} (${amt})`,
+    html
+  );
+}
+
 export async function sendLoginCode(to: string, code: string): Promise<void> {
   const html = wrap(`
     <p style="font-size: 16px; line-height: 1.55;">Your OOHsource sign-in code:</p>

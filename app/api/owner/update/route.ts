@@ -63,6 +63,11 @@ export async function POST(req: Request) {
   const location = String(body.location ?? "").trim();
   if (location) fields.Location = location.slice(0, 120);
 
+  // Coverage (the reach the listing sells — Worldwide / National / Regional /
+  // Local). Only overwrite when non-empty so a blank submit can't wipe it.
+  const coverage = String(body.coverage ?? "").trim();
+  if (coverage) fields.Coverage = coverage.slice(0, 60);
+
   // Category — validated against the known set; stored as the display name
   // (mapRecord maps it back to a slug). Subcategory is free-text role.
   const categorySlug = String(body.category ?? "").trim();

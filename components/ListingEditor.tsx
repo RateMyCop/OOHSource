@@ -9,6 +9,7 @@ type Props = {
   phone: string;
   address: string;
   location: string;
+  coverage: string;
   category: string; // category slug
   subcategory: string;
   description: string;
@@ -236,6 +237,7 @@ export function ListingEditor(p: Props) {
       phone: fd.get("phone"),
       address: fd.get("address"),
       location: fd.get("location"),
+      coverage: fd.get("coverage"),
       category: fd.get("category"),
       subcategory: fd.get("subcategory"),
       description: fd.get("description"),
@@ -275,6 +277,22 @@ export function ListingEditor(p: Props) {
         <label htmlFor="location">Based in</label>
         <input id="location" name="location" type="text" defaultValue={p.location} placeholder="City, Country" onBlur={scheduleSave} />
         <span className="hint">Where your company is based, e.g. “Atlanta, USA”.</span>
+      </div>
+      <div className="field">
+        <label htmlFor="coverage">Coverage</label>
+        <select id="coverage" name="coverage" defaultValue={p.coverage || ""} onChange={scheduleSave}>
+          <option value="">Select…</option>
+          {p.coverage &&
+            !["Worldwide", "National (USA)", "National (UK)", "Regional", "Local"].includes(
+              p.coverage
+            ) && <option value={p.coverage}>{p.coverage}</option>}
+          <option value="Worldwide">Worldwide / International</option>
+          <option value="National (USA)">National (USA)</option>
+          <option value="National (UK)">National (UK)</option>
+          <option value="Regional">Regional</option>
+          <option value="Local">Local</option>
+        </select>
+        <span className="hint">The reach you sell — how far your inventory or service extends.</span>
       </div>
       <div className="field">
         <label htmlFor="category">Category</label>

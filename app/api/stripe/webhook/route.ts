@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { stripe } from "@/lib/stripe";
-import { fetchVendorIdMap, updateAirtableRecords } from "@/lib/airtable";
+import {
+  fetchVendorIdMap,
+  findVendorRecordIdBySlug,
+  updateAirtableRecords,
+} from "@/lib/airtable";
 import { activateBoost, deactivateBoost, describePageKey } from "@/lib/boosts";
 import { sendPaymentAdminAlert } from "@/lib/email";
 
@@ -11,17 +15,33 @@ export const dynamic = "force-dynamic";
 // on every successful renewal invoice and cleared when the subscription ends.
 const BOOST_TTL_MS = 40 * 24 * 60 * 60 * 1000;
 
+// Resolve a vendor record id by slug. Tries the bulk id map first, and falls
+// back to a targeted single-record lookup — the bulk map can miss a freshly
+// created/submitted listing, which previously left paid customers on Free.
+// Returns the record id, or null if the slug truly isn't in Airtable.
+async function resolveVendorId(slug: string): Promise<string | null> {
+  try {
+    const idMap = await fetchVendorIdMap();
+    if (idMap[slug]) return idMap[slug];
+  } catch (e) {
+    console.error("[oohsource] fetchVendorIdMap failed, falling back:", e);
+  }
+  return findVendorRecordIdBySlug(slug);
+}
+
+// Set a listing's Tier. Returns true if a record was found and updated, false
+// if the slug couldn't be resolved (so the caller can flag unprovisioned pay).
 async function setTier(
   slug: string,
   tier: "Free" | "Featured",
   verified?: boolean
-) {
-  const idMap = await fetchVendorIdMap();
-  const id = idMap[slug];
-  if (!id) return;
+): Promise<boolean> {
+  const id = await resolveVendorId(slug);
+  if (!id) return false;
   const fields: Record<string, unknown> = { Tier: tier };
   if (verified !== undefined) fields.Verified = verified;
   await updateAirtableRecords([{ id, fields }]);
+  return true;
 }
 
 // Stripe webhook: on successful checkout, promote the listing to Featured;
@@ -54,23 +74,31 @@ export async function POST(req: Request) {
         s.client_reference_id || s.metadata?.slug || ""
       ).trim();
       const pageKey = String(s.metadata?.pageKey || "").trim();
-      if (s.metadata?.kind === "boost") {
+      const isBoost = s.metadata?.kind === "boost";
+      let provisioned = true;
+      if (isBoost) {
         // Per-page Boost — pin the listing to #1 on that page (don't touch Tier).
         if (slug && describePageKey(pageKey)) {
           await activateBoost(slug, pageKey, Date.now() + BOOST_TTL_MS);
         }
       } else if (slug) {
-        await setTier(slug, "Featured", true);
+        provisioned = await setTier(slug, "Featured", true);
+        if (!provisioned) {
+          console.error(
+            `[oohsource] PAID BUT NOT PROVISIONED: slug "${slug}" not found in Airtable — needs manual Tier=Featured`
+          );
+        }
       }
       // Heads-up email on the sale (best-effort; never fail the webhook).
       if (slug) {
         try {
-          const isBoost = s.metadata?.kind === "boost";
           await sendPaymentAdminAlert({
             slug,
-            kind: isBoost
-              ? `Boost${pageKey ? ` — ${describePageKey(pageKey) || pageKey}` : ""}`
-              : "Featured",
+            kind:
+              (isBoost
+                ? `Boost${pageKey ? ` — ${describePageKey(pageKey) || pageKey}` : ""}`
+                : "Featured") +
+              (provisioned ? "" : " ⚠ NOT AUTO-PROVISIONED — set tier manually"),
             amountCents: s.amount_total,
             currency: s.currency,
             email: s.customer_details?.email || s.customer_email || null,

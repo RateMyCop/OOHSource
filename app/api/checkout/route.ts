@@ -1,8 +1,14 @@
 import { NextResponse } from "next/server";
 import { stripe, FEATURED_PRICE_CENTS, FEATURED_INTERVAL } from "@/lib/stripe";
-import { getVendorBySlug } from "@/lib/vendors";
+import { getVendorBySlug, getVendorsByCategory } from "@/lib/vendors";
 
 export const dynamic = "force-dynamic";
+
+// Featured is sold as inventory: a guaranteed top-10 slot in a category's
+// Best-of list. Each category has FEATURED_SLOTS slots; once they're all taken
+// the category is "sold out" and new Featured checkouts are refused until we
+// raise the cap. Keeps the "guaranteed top 10" promise honest.
+const FEATURED_SLOTS = 10;
 
 // Creates a Stripe Checkout session to Feature a specific vendor listing.
 // Body: { slug }. Returns { url } to redirect the buyer to.
@@ -29,6 +35,28 @@ export async function POST(req: Request) {
   const vendor = await getVendorBySlug(slug);
   if (!vendor) {
     return NextResponse.json({ error: "Unknown listing" }, { status: 404 });
+  }
+
+  // Already Featured? Nothing to buy.
+  if (vendor.tier === "Featured") {
+    return NextResponse.json(
+      { error: "This listing is already Featured." },
+      { status: 409 }
+    );
+  }
+
+  // Sold-out gate: cap Featured per category at FEATURED_SLOTS.
+  const inCategory = await getVendorsByCategory(vendor.categorySlug);
+  const featuredCount = inCategory.filter((v) => v.tier === "Featured").length;
+  if (featuredCount >= FEATURED_SLOTS) {
+    return NextResponse.json(
+      {
+        error: "sold_out",
+        message:
+          "All Featured slots in this category are currently taken. Join the waitlist and we'll notify you when one opens up.",
+      },
+      { status: 409 }
+    );
   }
 
   const origin =

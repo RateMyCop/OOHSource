@@ -27,7 +27,7 @@ export function FeatureButton({
         window.location.href = data.url as string;
         return;
       }
-      setErr(data.error || "Unable to start checkout.");
+      setErr(data.message || data.error || "Unable to start checkout.");
     } catch {
       setErr("Network error — please try again.");
     } finally {

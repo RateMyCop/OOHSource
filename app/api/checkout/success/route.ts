@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { stripe } from "@/lib/stripe";
-import { fetchVendorIdMap, updateAirtableRecords } from "@/lib/airtable";
+import {
+  fetchVendorIdMap,
+  findVendorRecordIdBySlug,
+  updateAirtableRecords,
+} from "@/lib/airtable";
 
 export const dynamic = "force-dynamic";
 
@@ -31,12 +35,23 @@ export async function GET(req: Request) {
     ).trim();
 
     if (paid && slug) {
-      const idMap = await fetchVendorIdMap();
-      const id = idMap[slug];
+      // Resolve via the bulk map, falling back to a targeted lookup so a
+      // freshly-created listing still provisions (same fix as the webhook).
+      let id: string | null = null;
+      try {
+        id = (await fetchVendorIdMap())[slug] ?? null;
+      } catch (e) {
+        console.error("[oohsource] success: idMap failed, falling back:", e);
+      }
+      if (!id) id = await findVendorRecordIdBySlug(slug);
       if (id) {
         await updateAirtableRecords([
           { id, fields: { Tier: "Featured", Verified: true } },
         ]);
+      } else {
+        console.error(
+          `[oohsource] success: PAID BUT NOT PROVISIONED — slug "${slug}" not found`
+        );
       }
       return fail(`/directory/${slug}?featured=1`);
     }

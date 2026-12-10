@@ -556,8 +556,15 @@ export async function fetchPendingVendors(max = 100): Promise<PendingVendor[]> {
     .sort((a, b) => b.created.localeCompare(a.created));
 }
 
-export async function publishVendor(id: string): Promise<void> {
-  await updateAirtableRecord(id, { Status: "Published" }, TABLE);
+// Publish a submission (Status="Published"). Optional `fields` lets the caller
+// correct the record in the same write — e.g. fix a colliding Slug or set the
+// right Category — which is safer than a slug-keyed patch when the submission's
+// slug collides with an existing live listing.
+export async function publishVendor(
+  id: string,
+  fields?: Record<string, unknown>
+): Promise<void> {
+  await updateAirtableRecord(id, { ...(fields || {}), Status: "Published" }, TABLE);
 }
 
 // Reject a submission (spam/off-topic/unwanted). "Rejected" is excluded from the

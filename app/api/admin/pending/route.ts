@@ -8,10 +8,12 @@ function authed(req: Request): boolean {
   return Boolean(process.env.ADMIN_KEY) && key === process.env.ADMIN_KEY!.trim();
 }
 
-// Act on a pending submission by record id. Body: { id, action? } where action
-// is "publish" (default, Status="Published") or "reject" (Status="Rejected",
-// which leaves the queue and stays hidden from the live site). Auth: x-admin-key.
-// (The /admin UI button is session-gated; this is the headless equivalent.)
+// Act on a pending submission by record id. Body: { id, action?, fields? } where
+// action is "publish" (default, Status="Published") or "reject" (Status=
+// "Rejected", which leaves the queue and stays hidden). On publish, an optional
+// `fields` object is applied to the record in the same write (by id) — used to
+// correct a colliding Slug or set the right Category before it goes live.
+// Auth: x-admin-key. (The /admin UI button is session-gated; headless equivalent.)
 export async function POST(req: Request) {
   if (!authed(req)) {
     return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
@@ -38,8 +40,12 @@ export async function POST(req: Request) {
       await rejectVendor(id);
       return NextResponse.json({ ok: true, rejected: id });
     }
-    await publishVendor(id);
-    return NextResponse.json({ ok: true, published: id });
+    const fields =
+      body.fields && typeof body.fields === "object"
+        ? (body.fields as Record<string, unknown>)
+        : undefined;
+    await publishVendor(id, fields);
+    return NextResponse.json({ ok: true, published: id, patched: fields ? Object.keys(fields) : [] });
   } catch (e) {
     return NextResponse.json(
       { ok: false, error: String(e).slice(0, 300) },

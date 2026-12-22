@@ -387,6 +387,34 @@ export async function sendPaymentAdminAlert(opts: {
   );
 }
 
+// Internal heads-up when claims land in a state that needs a human and will
+// NOT auto-grant access: "Needs review", confirmed on a generic/non-matching
+// inbox (needs manual Approve), or "Pending email" that never got confirmed.
+// The cron only passes NEWLY stuck claims (deduped via KV), so this never nags.
+export async function sendStuckClaimsAlert(
+  rows: { company: string; email: string; slug: string; status: string; reason: string; ageDays: number }[]
+): Promise<void> {
+  if (!rows.length) return;
+  const items = rows
+    .map((r) => {
+      const url = r.slug ? `${SITE_URL}/directory/${escapeHtml(r.slug)}` : SITE_URL;
+      return `<li style="margin:0 0 12px;font-size:15px;line-height:1.5;">
+        <strong>${escapeHtml(r.company || r.slug || "(listing)")}</strong> &mdash; ${escapeHtml(r.reason)}<br />
+        <span style="color:#71767E;">${escapeHtml(r.email || "(no email)")} · ${escapeHtml(r.status)} · ${r.ageDays}d old · <a href="${url}">${url}</a></span>
+      </li>`;
+    })
+    .join("");
+  const html = wrap(`
+    <p style="font-size:16px;line-height:1.55;"><strong>${rows.length} claim${rows.length === 1 ? "" : "s"}</strong> need a look &mdash; they won&rsquo;t auto-grant access.</p>
+    <ul style="padding-left:18px;margin:16px 0;">${items}</ul>
+    <p style="font-size:13px;line-height:1.55;color:#71767E;">Approve a legit owner, or clear a bogus one. Domain-matched confirmed claims are NOT listed here &mdash; those already have access.</p>`);
+  await sendEmail(
+    ADMIN_NOTIFY,
+    `${rows.length} claim${rows.length === 1 ? "" : "s"} need review`,
+    html
+  );
+}
+
 export async function sendLoginCode(to: string, code: string): Promise<void> {
   const html = wrap(`
     <p style="font-size: 16px; line-height: 1.55;">Your OOHsource sign-in code:</p>
